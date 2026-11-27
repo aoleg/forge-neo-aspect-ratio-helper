@@ -38,6 +38,7 @@ OPT_KEY_TO_DEFAULT_MAP = {
         '1:1, 3:2, 4:3, 5:4, 16:9, 21:9',
     _constants.ARH_JAVASCRIPT_SIDE_LENGTH_KEY: 1024,
     _constants.ARH_JAVASCRIPT_ALIGN_64_KEY: True,
+    _constants.ARH_JAVASCRIPT_AUTO_DETECT_KEY: True,
     _constants.ARH_SHOW_MAX_WIDTH_OR_HEIGHT_KEY: False,
     _constants.ARH_MAX_WIDTH_OR_HEIGHT_KEY:
         _constants.MAX_DIMENSION / 2,
@@ -144,6 +145,18 @@ def on_ui_settings():
             ),
             label='Align aspect ratio resolutions to a multiple of 64 '
                   'by default',
+            section=_constants.SECTION,
+        ),
+    )
+    shared.opts.add_option(
+        key=_constants.ARH_JAVASCRIPT_AUTO_DETECT_KEY,
+        info=shared.OptionInfo(
+            default=OPT_KEY_TO_DEFAULT_MAP.get(
+                _constants.ARH_JAVASCRIPT_AUTO_DETECT_KEY,
+            ),
+            label='Detect the aspect ratio, side length and alignment from '
+                  'Width/Height when a preset, pasted parameters or another '
+                  'extension change the resolution',
             section=_constants.SECTION,
         ),
     )

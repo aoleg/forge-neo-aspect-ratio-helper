@@ -23,6 +23,7 @@ Injected next to the native Width/Height sliders (txt2img and img2img), not insi
 - **Align to a multiple of 64** — checkbox, enabled by default. When on, aspect ratio results (and Lock-mode recalculations) always land on a multiple of 64; when off, dimensions are rounded to the nearest pixel that hits the exact ratio.
 - **Lock 🔒** — captures whatever ratio Width/Height currently have. While locked, editing either Width or Height recalculates the other to preserve that ratio (aligned to 64 if the checkbox is on). When you leave (blur) a Width/Height input box, if the committed value is within 64px of what the locked ratio would produce at a standard resolution (512, 768, 1024, 1536, 2048, i.e. SD1.5/SD2/SDXL and their 1.5×/2× multiples), both dimensions snap to that resolution. Nothing snaps while you're still typing.
 - **Image 🖼️** (img2img only) — keeps the aspect ratio of the currently loaded image.
+- **Automatic detection** — when something other than you changes Width/Height (a Forge UI preset, pasted generation parameters, the img2img size detect button, another extension such as a presets manager), the dropdown, **Side** and the alignment checkbox are set to the combination that gives exactly that resolution. `1024×1024` selects `1:1`, a side of `1024` and alignment on; `832×1216` selects `2:3` at `1024`; `1920×1080` selects `16:9` at `1440` with alignment off. A resolution that no listed ratio gives (e.g. `2048×1024`) switches the dropdown to `Off`. Lock stays on and takes the new ratio. A combination that already gives the resolution is left as it is. Editing Width/Height by hand never switches the mode. The same detection runs once when the UI loads.
 - **Swap ⇅** — flips the current dimensions. The configured ratio list also flips (e.g. `3:2` becomes `2:3`), so you don't need to list both orientations separately.
 - Width/Height minimum and maximum are read from whatever your `ui-config.json` configured for those sliders (not hard-coded), so resolutions above 2048 (e.g. for 4K generation) work correctly.
 
@@ -47,6 +48,8 @@ Injected next to the native Width/Height sliders (txt2img and img2img), not insi
 - Default side length for aspect ratio presets (`1024`)
   - Pixel budget for the dropdown presets (area ≈ side²); `0` = use the resolution currently set in the UI
 - Align aspect ratio resolutions to a multiple of 64 by default (`True`)
+- Detect the aspect ratio, side length and alignment from Width/Height when a preset, pasted parameters or another extension change the resolution (`True`)
+  - Turn it off to keep the dropdown, Side and the alignment checkbox exactly as you left them. The two defaults above then apply after every UI load; with detection on they apply only while the loaded resolution matches no listed ratio
 - Show maximum dimension button (`False`)
 - Maximum dimension default (`1024`)
 - Show minimum dimension button (`False`)

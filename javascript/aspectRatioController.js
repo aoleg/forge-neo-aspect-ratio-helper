@@ -75,6 +75,10 @@
   const _STANDARD_SIDES = [512, 768, 1024, 1536, 2048];
   const _SNAP_RANGE = 64;
 
+  // How often Width/Height are checked for a change made by something
+  // other than the user or this script (ms).
+  const _POLL_INTERVAL = 100;
+
   // Compute (width, height) for the ratio arW:arH so that the total area
   // is as close as possible to sideLength² without exceeding it.
   // With align64, only multiples of 64 are produced; candidates come from
@@ -146,8 +150,89 @@
     return [best.w, best.h];
   };
 
+  const isRatio = (ar) => {
+    const parsed = aspectRatioFromStr(ar);
+    return parsed?.length === 2 && parsed.every((v) => Number.isFinite(v) && v > 0);
+  };
+
+  // What picking `ratio` writes to Width/Height for a given Side and
+  // alignment: the ratio as setAspectRatio stores it, fitted into the
+  // budget, then rounded the way SliderController.setVal rounds.
+  const presetDimensions = (
+    ratio, sideLength, align64,
+    maxDim = _MAXIMUM_DIMENSION, minDim = _MINIMUM_DIMENSION,
+  ) => {
+    if (!isRatio(ratio) || !(sideLength > 0)) return null;
+    const [arW, arH] = clampToBoundaries(...aspectRatioFromStr(ratio), maxDim, minDim);
+    return fitResolution(arW, arH, sideLength, align64, maxDim, minDim)
+      .map((v) => roundToClosestMultiple(v, 8));
+  };
+
+  // The reverse of presetDimensions: find the ratio, Side and alignment
+  // that give exactly width x height, or null when no listed ratio does.
+  // `current` ({ratio, side, align}) is kept as it is when it already
+  // explains the resolution. Otherwise the listed ratio closest to
+  // width:height wins, aligned before unaligned, smallest Side first.
+  const detectPreset = (
+    width, height, ratios, current = null,
+    maxDim = _MAXIMUM_DIMENSION, minDim = _MINIMUM_DIMENSION,
+  ) => {
+    if (!(width > 0 && height > 0)) return null;
+
+    const reproduces = (ratio, side, align) => {
+      const dims = presetDimensions(ratio, side, align, maxDim, minDim);
+      return Boolean(dims) && dims[0] === width && dims[1] === height;
+    };
+
+    if (current && reproduces(current.ratio, current.side, Boolean(current.align))) {
+      return { ratio: current.ratio, side: current.side, align: Boolean(current.align) };
+    }
+
+    const root = Math.sqrt(width * height);
+
+    // Aligned results never exceed the budget, so Side is at least the
+    // geometric mean. Larger sides only repeat a resolution when the
+    // dimension bounds cap it.
+    const alignedSides = [];
+    if (width % 64 === 0 && height % 64 === 0) {
+      for (let s = Math.ceil(root / 64) * 64; s <= maxDim; s += 64) {
+        if (s * s + 0.5 >= width * height) alignedSides.push(s);
+      }
+    }
+
+    // Unaligned results sit within rounding distance of the mean.
+    const exactSides = [];
+    for (let s = Math.floor(root) - 8; s <= Math.ceil(root) + 8; s++) {
+      if (s > 0) exactSides.push(s);
+    }
+    exactSides.sort((a, b) =>
+      (a % 64 === 0 ? 0 : 1) - (b % 64 === 0 ? 0 : 1) ||
+      Math.abs(a - root) - Math.abs(b - root));
+
+    const target = Math.log(width / height);
+    let best = null;
+    for (const ratio of new Set(ratios)) {
+      if (!isRatio(ratio)) continue;
+      const [arW, arH] = aspectRatioFromStr(ratio);
+      const distance = Math.abs(Math.log(arW / arH) - target);
+      if (best && distance >= best.distance - 1e-9) continue;
+
+      for (const [align, sides] of [[true, alignedSides], [false, exactSides]]) {
+        const side = sides.find((s) => reproduces(ratio, s, align));
+        if (side === undefined) continue;
+        best = { ratio, side, align, distance };
+        break;
+      }
+    }
+
+    return best && { ratio: best.ratio, side: best.side, align: best.align };
+  };
+
   if (typeof window !== "undefined") {
-    window.__arhFitResolution = fitResolution; // exposed for standalone tests
+    // exposed for standalone tests
+    window.__arhFitResolution = fitResolution;
+    window.__arhPresetDimensions = presetDimensions;
+    window.__arhDetectPreset = detectPreset;
   }
 
   const getSideLength = (page) => {
@@ -349,6 +434,19 @@
       sideRange.addEventListener('change', reapply);
       alignInput.addEventListener('change', reapply);
 
+      this.select = sel;
+      this.sideInput = sideInput;
+      this.sideRange = sideRange;
+      this.alignInput = alignInput;
+
+      // Another script changed these controls (a preset restoring or
+      // resetting them): check them against Width/Height afterwards.
+      [sel, sideInput, alignInput].forEach((input) => {
+        input.addEventListener('change', (event) => {
+          if (!event.isTrusted) controller.requestSync();
+        });
+      });
+
       parent.appendChild(wrapper);
 
       // The dropdown+swap column visually floats against whatever
@@ -415,6 +513,34 @@
       const options = Array.from(sel);
       return options[sel.selectedIndex]?.value ?? _OFF;
     }
+
+    // Every listed ratio in both orientations, the shown one first.
+    getRatioCandidates() {
+      const shown = Array.from(this.select.options)
+        .map((option) => option.value)
+        .filter(isRatio);
+      return [...shown, ...shown.map(reverseAspectRatio)];
+    }
+
+    // The show* methods only move the controls. They fire no events, so
+    // nothing is written back to Width/Height.
+    showOption(value) {
+      const values = () => Array.from(this.select.options).map((option) => option.value);
+      if (!values().includes(value) && values().includes(reverseAspectRatio(value))) {
+        reverseOptions(this.select);
+      }
+      const index = values().indexOf(value);
+      if (index >= 0) this.select.selectedIndex = index;
+      return index >= 0;
+    }
+
+    showPreset({ ratio, side, align }) {
+      if (!this.showOption(ratio)) return false;
+      this.sideInput.value = String(side);
+      this.sideRange.value = String(side);
+      this.alignInput.checked = Boolean(align);
+      return true;
+    }
   }
 
   class SliderController {
@@ -475,6 +601,104 @@
 
       this.optionPickingControler = new OptionPickingController(page, options, this);
       this.setAspectRatio(_OFF);
+      if (this.optionPickingControler.injected) this.watchDimensions();
+    }
+
+    getSize() {
+      return [this.widthContainer.getVal(), this.heightContainer.getVal()];
+    }
+
+    // Width/Height are also written by things this script never sees an
+    // event for: a UI preset, pasted generation parameters, the size
+    // detect button, another extension. Those are found by comparing
+    // the inputs against the last size that the user or this script
+    // set, and the controls are then matched to the new size.
+    watchDimensions() {
+      this.knownSize = null; // nothing accounted for yet: check the initial size too
+      this.pendingSize = null;
+      this.syncRequested = false;
+
+      // The user's own edits, with whatever rounding or clamping the
+      // UI applies to them on the spot, never switch the mode.
+      this.inputs.forEach((input) => {
+        ["input", "change", "focusout"].forEach((type) => {
+          input.addEventListener(type, (event) => {
+            if (!event.isTrusted) return;
+            this.adoptSize();
+            setTimeout(() => this.adoptSize(), 0);
+          });
+        });
+      });
+
+      setInterval(() => this.pollSize(), _POLL_INTERVAL);
+    }
+
+    adoptSize() {
+      this.knownSize = this.getSize();
+      this.pendingSize = null;
+    }
+
+    requestSync() {
+      this.syncRequested = true;
+      this.pendingSize = null;
+    }
+
+    pollSize() {
+      const size = this.getSize();
+      const same = (a, b) => Boolean(a && b) && a[0] === b[0] && a[1] === b[1];
+
+      if (!this.syncRequested && same(size, this.knownSize)) {
+        this.pendingSize = null;
+        return;
+      }
+      // A size is acted on once it has stayed put for one interval, so
+      // Width and Height arriving one after the other count as one change.
+      if (!same(size, this.pendingSize)) {
+        this.pendingSize = size;
+        return;
+      }
+
+      this.knownSize = size;
+      this.pendingSize = null;
+      this.syncRequested = false;
+      if (getSharedOpt("arh_javascript_auto_detect", true)) this.syncFromDimensions();
+    }
+
+    isImageRatio(width, height) {
+      const img = getCurrentImage();
+      if (!img?.naturalWidth || !img?.naturalHeight) return false;
+      const ar = img.naturalWidth / img.naturalHeight;
+      return Math.abs(width - height * ar) <= 64 || Math.abs(height - width / ar) <= 64;
+    }
+
+    // Set the dropdown, Side and the alignment box to what Width/Height
+    // now say. Nothing here writes Width/Height.
+    syncFromDimensions() {
+      const picker = this.optionPickingControler;
+      const [width, height] = this.getSize();
+
+      // Lock follows any size: keep it, on the new ratio.
+      if (this.aspectRatio === _LOCK) return this.setAspectRatio(_LOCK);
+      if (this.aspectRatio === _IMAGE && this.isImageRatio(width, height)) {
+        return this.setAspectRatio(_IMAGE, false);
+      }
+
+      const preset = detectPreset(
+        width, height, picker.getRatioCandidates(),
+        {
+          ratio: picker.getCurrentOption(),
+          side: getSideLength(this.page),
+          align: getAlign64(this.page),
+        },
+        this.maxDimension, this.minDimension,
+      );
+
+      if (preset && picker.showPreset(preset)) {
+        this.setAspectRatio(preset.ratio, false);
+      } else if (this.aspectRatio !== _OFF) {
+        picker.showOption(_OFF);
+        this.setAspectRatio(_OFF);
+      }
     }
 
     disable() {
@@ -599,6 +823,9 @@
         this.heightContainer.inputs.forEach((input) => dimensionChange({ target: input }, false, true));
         this.widthContainer.inputs.forEach((input) => dimensionChange({ target: input }, true, false));
       }
+
+      // this script's own writes are accounted for
+      if (this.knownSize) this.adoptSize();
     }
 
     swapDimensions(aspectRatio) {
