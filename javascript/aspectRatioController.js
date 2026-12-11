@@ -7,7 +7,7 @@
 
   const DEFAULT_RATIOS = ["1:1", "3:2", "4:3", "5:4", "16:9", "21:9"];
 
-  const _MAXIMUM_DIMENSION = 2048;
+  const _MAXIMUM_DIMENSION = 8192;
   const _MINIMUM_DIMENSION = 64;
 
   const _IMAGE_INPUT_CONTAINER_IDS = [

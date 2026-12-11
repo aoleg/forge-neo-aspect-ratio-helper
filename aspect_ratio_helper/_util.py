@@ -103,7 +103,7 @@ def clamp_to_boundaries(owidth, oheight, aspect_ratio) -> tuple[int, int]:
     width = round_to_multiple_of_8(width)
     height = round_to_multiple_of_8(height)
     # for insane aspect ratios we don't support... i.e 1:100
-    # 64:6400 when run through this function, so we clamp to 64:2048 (‾◡◝)
+    # 64:6400 when run through this function, so we clamp to 64:MAX_DIMENSION (‾◡◝)
     # also.  when the user does this it breaks the "scale to max" function
     # on the ui until they change to another reasonable aspect ratio.
     # todo: figure out why ^ and handle it better.

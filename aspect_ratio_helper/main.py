@@ -6,6 +6,7 @@ from modules import scripts
 
 import aspect_ratio_helper._constants as _constants
 import aspect_ratio_helper._settings as _settings
+import aspect_ratio_helper._slider_range as _slider_range
 
 
 class AspectRatioStepScript(scripts.Script):
@@ -70,3 +71,4 @@ class AspectRatioStepScript(scripts.Script):
 
 
 script_callbacks.on_ui_settings(_settings.on_ui_settings)
+script_callbacks.on_before_ui(_slider_range.install)

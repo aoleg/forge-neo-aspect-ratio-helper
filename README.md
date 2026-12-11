@@ -25,7 +25,7 @@ Injected next to the native Width/Height sliders (txt2img and img2img), not insi
 - **Image 🖼️** (img2img only) — keeps the aspect ratio of the currently loaded image.
 - **Automatic detection** — when something other than you changes Width/Height (a Forge UI preset, pasted generation parameters, the img2img size detect button, another extension such as a presets manager), the dropdown, **Side** and the alignment checkbox are set to the combination that gives exactly that resolution. `1024×1024` selects `1:1`, a side of `1024` and alignment on; `832×1216` selects `2:3` at `1024`; `1920×1080` selects `16:9` at `1440` with alignment off. A resolution that no listed ratio gives (e.g. `2048×1024`) switches the dropdown to `Off`. Lock stays on and takes the new ratio. A combination that already gives the resolution is left as it is. Editing Width/Height by hand never switches the mode. The same detection runs once when the UI loads.
 - **Swap ⇅** — flips the current dimensions. The configured ratio list also flips (e.g. `3:2` becomes `2:3`), so you don't need to list both orientations separately.
-- Width/Height minimum and maximum are read from whatever your `ui-config.json` configured for those sliders (not hard-coded), so resolutions above 2048 (e.g. for 4K generation) work correctly.
+- Width/Height go up to `8192`. Forge Neo's own Width/Height sliders stop at `4096` (txt2img) and `2048` (img2img), and `ui-config.json` keeps that maximum; the extension raises it to `8192`, so a ratio at a large **Side** is not cut off (`16:9` at a side of `4096`, about 16 MP, is `5440×3072`). A maximum above `8192` in `ui-config.json` is kept. The minimum still comes from `ui-config.json`.
 
 ### Accordion controls (unchanged)
 
